@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home needs check</title>
+<meta name="claude:search" content="A planning helper for households in India. You say which home service you last had and what you have noticed at home, and an AI assistant lists which needs, if any, deserve attention in the next 90 days. It can say nothing is needed. Similar to a home maintenance checklist or reminder tool.">
+<style>
+:root{--bg:#fbfaf7;--card:#ffffff;--text:#1f2328;--muted:#5b6470;--line:#d9d6cf;--accent:#0b5cad;--accent-text:#ffffff;--soft:#eef3f9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15181c;--card:#1d2127;--text:#eceff3;--muted:#a6afbb;--line:#363c45;--accent:#7db4f2;--accent-text:#0e1218;--soft:#232a33;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15181c;--card:#1d2127;--text:#eceff3;--muted:#a6afbb;--line:#363c45;--accent:#7db4f2;--accent-text:#0e1218;--soft:#232a33;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.55}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 6px}
+p.lead{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+textarea{min-height:84px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.row{grid-template-columns:1fr}}
+button{margin-top:16px;padding:12px 18px;border:0;border-radius:8px;background:var(--accent);color:var(--accent-text);font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent);margin-top:8px}
+.note{font-size:.88rem;color:var(--muted)}
+.badge{display:inline-block;padding:2px 10px;border:1.5px solid var(--accent);border-radius:999px;font-size:.82rem;font-weight:700;color:var(--accent);margin-right:8px}
+.badge.do_now{border-style:solid;border-width:3px}
+.badge.plan_soon{border-style:dashed}
+.badge.can_wait{border-style:dotted}
+.badge.not_needed{border-style:solid;opacity:.75}
+.item h3{margin:0 0 6px;font-size:1.05rem}
+.item dt{font-weight:700;margin-top:10px}
+.item dd{margin:2px 0 0}
+.safety{border:3px solid var(--text);background:var(--soft);padding:12px;border-radius:10px;margin-bottom:14px;font-weight:600}
+.err{border:1px solid var(--line);background:var(--soft);padding:12px;border-radius:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Home needs check</h1>
+<p class="lead">Tell us what you last had done at home and anything you have noticed. We’ll say what, if anything, is worth attention in the next 90 days. It can also say nothing is needed.</p>
+
+<div class="card">
+<div class="row">
+<div><label for="last">Last home service you had</label>
+<select id="last"></select></div>
+<div><label for="ago">How long ago?</label>
+<select id="ago">
+<option>Less than 1 month</option><option>1 to 3 months</option><option>3 to 6 months</option><option>6 to 12 months</option><option>More than a year</option>
+</select></div>
+</div>
+<label for="home">Your home</label>
+<select id="home"><option>Rented flat</option><option>Own flat</option><option>Own house</option><option>Shared or family home</option></select>
+<label for="notes">Anything you have noticed, or something coming up? (optional)</label>
+<textarea id="notes" placeholder="For example: a tap drips at night, guests arriving in two weeks, the AC smells musty"></textarea>
+<p class="note">Please do not enter your name, phone number or address. Nothing is booked, and nobody is contacted.</p>
+<button id="go">Check my home</button>
+</div>
+
+<div id="out" aria-live="polite"></div>
+<p class="note">Guidance is general, for most Indian households, and is not a diagnosis. Intervals are rules of thumb, not company data. Who you call, whether a neighbour, a local professional or an app, is always your choice.</p>
+</main>
+<script>
+var lastSel=document.getElementById("last");
+['AC service','Deep home cleaning','Bathroom or kitchen cleaning','Salon or beauty','Water purifier','Painting','Plumbing','Electrical','Appliance repair or service','Sofa, carpet or mattress cleaning','Pest control','Other'].forEach(function(k){var o=document.createElement("option");o.textContent=k;lastSel.appendChild(o)});
+var out=document.getElementById("out");
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function clear(){while(out.firstChild)out.removeChild(out.firstChild)}
+function showError(msg){clear();out.appendChild(el("div","err",msg))}
+function cleanJson(t){t=(t||"").trim();t=t.replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();var a=t.indexOf("{"),b=t.lastIndexOf("}");if(a>=0&&b>a)t=t.slice(a,b+1);return JSON.parse(t)}
+var LABEL={do_now:"Do now",plan_soon:"Plan soon",can_wait:"Can wait",not_needed:"Not needed"};
+function render(r){
+clear();
+if(r.urgent_safety){out.appendChild(el("div","safety","Safety first: if you smell gas, see exposed live wires, or have flooding, switch off the supply if you safely can and contact your gas, electricity or emergency service before anything else."))}
+var s=el("div","card");s.appendChild(el("h2",null,"Your 90-day view"));s.appendChild(el("p",null,String(r.summary||"")));out.appendChild(s);
+var items=Array.isArray(r.items)?r.items.slice(0,3):[];
+if(!items.length){out.appendChild(el("div","card","Nothing looks due. Come back if something changes."))}
+var plain=String(r.summary||"")+"\n";
+items.forEach(function(it){
+var v=LABEL[it.verdict]?it.verdict:"can_wait";
+var c=el("div","card item");
+var h=el("h3");var b=el("span","badge "+v,LABEL[v]);h.appendChild(b);h.appendChild(document.createTextNode(String(it.need||it.category||"")));c.appendChild(h);
+var dl=el("dl");
+[["Why",it.why],["Check yourself first",it.self_check],["If you ask anyone to do it, ask",it.ask_any_provider]].forEach(function(p){if(p[1]){dl.appendChild(el("dt",null,p[0]));dl.appendChild(el("dd",null,String(p[1])))}});
+c.appendChild(dl);out.appendChild(c);
+plain+="\n- "+LABEL[v]+": "+(it.need||it.category||"")+" ("+(it.why||"")+")";
+});
+var cp=el("button","ghost","Copy this plan");cp.onclick=function(){try{navigator.clipboard.writeText(plain).then(function(){cp.textContent="Copied"},function(){cp.textContent="Copy not available here"})}catch(e){cp.textContent="Copy not available here"}};
+out.appendChild(cp);
+}
+
+document.getElementById("go").onclick=async function(){
+var btn=this;btn.disabled=true;btn.textContent="Checking…";
+try{
+var r=await fetch("/api/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({last:lastSel.value,ago:document.getElementById("ago").value,home:document.getElementById("home").value,notes:document.getElementById("notes").value.slice(0,600)})});
+var d=await r.json();
+if(!r.ok){showError(d.error||"Sorry, that did not work. Please try again.")}else{render(d)}
+}catch(e){showError("Sorry, that did not work this time. Please try again.")}
+finally{btn.disabled=false;btn.textContent="Check my home"}
+};
+</script>
+</body>
+</html>
